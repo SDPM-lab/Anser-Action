@@ -6,14 +6,19 @@
 
 Anser-Action is a library based on `Guzzle7`, it provides you the ability to handle HTTP responses and exceptions like using the `callback` design pattern of `jQuery Ajax`.
 Besides, Anser-Action is also able to achieve parallel connection swiftly, enables you to handle multiple HTTP connections and responses in a short time.
+It also supports named services (`ServiceList`), connection filters, and HTTP JSON-RPC requests.
+
+**Language**: [English](README.md) | [繁體中文](README_zh-TW.md)
+
+> **Status:** the latest release is `v0.3.10` (same as the `main` branch). The JSON-RPC features described below were added on the `dev` branch afterwards (last commit 2023-11-26) and are not part of a tagged release yet. The library is not actively maintained.
 
 ## Installation
 
 ### Requirements
 
-1. PHP 7.2.5↑
-1. Composer
-2. [Requirements](https://docs.guzzlephp.org/en/stable/overview.html#requirements) for installing Guzzle7
+1. PHP 7.4 or 8.x (`"php": "^7.4||^8.0"` in `composer.json`)
+2. Composer
+3. [Requirements](https://docs.guzzlephp.org/en/stable/overview.html#requirements) for installing Guzzle7
 
 ### Composer installation
 
@@ -229,8 +234,39 @@ class TaichungService extends SimpleService
 $taichungService = new TaichungService();
 var_dump($taichungService->getAction1()->do()->getMeaningData());
 var_dump($taichungService->getAction2()->do()->getMeaningData());
-var_dump($taichungService->getAction2()->do()->getMeaningData());
+var_dump($taichungService->getAction3()->do()->getMeaningData());
 ```
+
+`SimpleService` also supports `$filters` (`["before" => [...], "after" => [...]]`), and its `$serviceName` can be either a URL or a name registered in `ServiceList` (see below).
+
+### Named Services
+
+Instead of a full URL, the first argument of `Action` (and `SimpleService::$serviceName`) can be a service name registered with `ServiceList`. This keeps service addresses in one place.
+
+```php
+use \SDPMlab\Anser\Service\ServiceList;
+use \SDPMlab\Anser\Service\Action;
+
+ServiceList::addLocalService(
+    name: "OrderService",
+    address: "order-service",
+    port: 8080,
+    isHttps: false
+);
+
+$action = new Action("OrderService", "GET", "/api/v1/order");
+```
+
+An `Action` whose service name is neither a valid URL nor a registered service throws an `ActionException`. `ServiceList::setServiceDataHandler()` lets you resolve service names with your own callback (for example from a service registry), and `ServiceList::setGlobalHandlerStack()` customizes the underlying Guzzle handler stack.
+
+### Filters
+
+A filter is a class implementing `\SDPMlab\Anser\Service\FilterInterface`, with `beforeCallService(ActionInterface $action)` and `afterCallService(ActionInterface $action)`. Attach filters to one `Action` with `addBeforeFilter()` / `addAfterFilter()`, to every action of a `SimpleService` through its `$filters` property, or to all actions with `ActionFilter::setGlobalBeforeFilter()` / `ActionFilter::setGlobalAfterFilter()`.
+
+### Other Action Options
+
+- `addOption($name, $value)` / `setOptions(array $options)`: pass [Guzzle request options](https://docs.guzzlephp.org/en/stable/request-options.html) such as `query`, `json` or `headers`.
+- `setTimeout(float $seconds)` and `setRetry(int $times, float $delay)`: connection timeout and retries.
 
 ### HTTP JSON RPC Single Query
 
@@ -242,7 +278,7 @@ By configuring the `doneHandler`, you can define the execution logic when the co
 
 If the `RPC` response is parsed correctly, you can handle your `RPC` response using the `doneHandler`.
 
-You can use `getRpcResponse()` to obtain the successful RPC response entity and `getRpcResult()` to retrieve RPC response data (i.e., result). The return values of these methods are in `key-value` format.[Please refer to the JSON-RPC format.](https://www.jsonrpc.org/specification "Please refer to the JSON-RPC format.")。
+You can use `getRpcResponse()` to obtain the successful RPC response entity and `getRpcResult()` to retrieve RPC response data (i.e., result). The return values of these methods are in `key-value` format.[Please refer to the JSON-RPC format.](https://www.jsonrpc.org/specification)
 
 You can also customize the `RPC ID` for your `RPC` transmissions, and use `getRpcResponse($yourRpcId)` to obtain the corresponding `RPC` response entity. You can also use `getRpcResult($yourRpcId)` to directly retrieve the `RPC` response result (i.e., result).
 
@@ -328,9 +364,9 @@ $data = $action->do()->getMeaningData();
 var_dump($data);
 ```
 
-### HTTP JSON RPC 錯誤處理 - RPC響應錯誤 
+### HTTP JSON RPC Error Handling - RPC Response Errors
 
-You can control the logic for handling RPC errors in the `Action` by setting up a `failHandler` callback function, which can utilize `isRpcError`. For information on the format of RPC response errors, [Please refer to the JSON-RPC.](https://www.jsonrpc.org/ "Please refer to the JSON-RPC.")..
+You can control the logic for handling RPC errors in the `Action` by setting up a `failHandler` callback function, which can utilize `isRpcError`. For information on the format of RPC response errors, [Please refer to the JSON-RPC specification.](https://www.jsonrpc.org/specification)
 
 You can use `getRpcResponse()` to obtain all RPC responses, and the `Action` has categorized these responses into `success` and `error` status.
 
@@ -357,7 +393,7 @@ $action = (new Action(
 ->setBatchRpcQuery([
     ["/errorMethod", [1,2], $errorId],
     ["/myRpcMethod", [1,2], $successId],
-]); 
+])
 ->doneHandler(function (
     ResponseInterface $response,
     Action $runtimeAction
@@ -399,7 +435,7 @@ $data = $action->do()->getMeaningData();
 var_dump($data);
 ```
 
-### HTTP JSON RPC 錯誤處理 - HTTP響應錯誤 
+### HTTP JSON RPC Error Handling - HTTP Response Errors
 
 You can use `getRpcByResponse()` to retrieve all RPC responses, and the return value will be an array containing `RPC` response entities.
 
@@ -424,7 +460,7 @@ $action = (new Action(
 ->setBatchRpcQuery([
     ["/errorMethod", [1,2], $errorId],
     ["/myRpcMethod", [1,2], $successId],
-]); 
+])
 ->doneHandler(function (
     ResponseInterface $response,
     Action $runtimeAction
@@ -463,3 +499,11 @@ $action = (new Action(
 $data = $action->do()->getMeaningData();
 var_dump($data);
 ```
+
+## Development
+
+The `develop/` folder is a CodeIgniter 4 application used to develop and test the library. Its PHPUnit tests are in `develop/tests/Anser/Service/` (`ActionTest`, `ConcurrentActionTest`, `FilterTest`, `ServiceListTest`, `ServiceTest`).
+
+## License
+
+MIT License, see [LICENSE](LICENSE).
